@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Смачна Україна - Справжні Рецепти</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #ffffff);
+            --text-color: var(--tg-theme-text-color, #222222);
+            --secondary-bg: var(--tg-theme-secondary-bg-color, #f4f4f5);
+        }
+        body { background-color: var(--bg-color); color: var(--text-color); font-family: -apple-system, sans-serif; overflow-x: hidden; }
+        .recipe-card { background-color: var(--secondary-bg); border-radius: 16px; transition: transform 0.1s; }
+        .recipe-card:active { transform: scale(0.97); }
+        #recipe-detail { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-color); z-index: 100; overflow-y: auto; }
+        #recipe-detail.active { display: block; }
+        .img-placeholder { background: #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; }
+        /* Анимация появления */
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="p-0 m-0">
+
+    <div id="main-screen" class="p-4 pb-10">
+        <h1 class="text-3xl font-extrabold text-center mb-8 flex items-center justify-center">
+            <span class="text-4xl mr-3">🇺🇦</span> Смачна Україна
+        </h1>
+        <div id="recipes-grid" class="grid grid-cols-2 gap-5">
+            </div>
+    </div>
+
+    <div id="recipe-detail" class="fade-in">
+        <div class="relative h-72 img-placeholder shadow-inner">
+            <img id="detail-image" src="" class="w-full h-full object-cover opacity-0 transition-opacity duration-300">
+            <button onclick="closeRecipe()" class="absolute top-4 left-4 bg-black/50 text-white rounded-full w-11 h-11 flex items-center justify-center backdrop-blur-sm">✕</button>
+            <div class="absolute bottom-0 p-5 w-full bg-gradient-to-t from-black/80 to-transparent">
+                <h2 id="detail-title" class="text-3xl font-bold text-white shadow-text"></h2>
+            </div>
+        </div>
+        <div class="p-6 space-y-7">
+            <p id="detail-desc" class="text-lg opacity-90 leading-relaxed italic"></p>
+            
+            <div class="space-y-3">
+                <h3 class="font-bold text-xl text-blue-500 flex items-center">
+                    <span class="mr-2">🛒</span> Інгредієнти:
+                </h3>
+                <ul id="detail-ingredients" class="list-disc pl-5 space-y-2 text-md opacity-95"></ul>
+            </div>
+            
+            <div class="space-y-3 pb-10">
+                <h3 class="font-bold text-xl text-green-500 flex items-center">
+                    <span class="mr-2">👨‍🍳</span> Покрокове приготування:
+                </h3>
+                <ol id="detail-steps" class="list-decimal pl-5 space-y-4 text-md opacity-95"></ol>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.ready();
+
+        // База данных рецептов с ПРОВЕРЕННЫМИ ссылками на фото
+        const recipes = [
+            { 
+                id: 1, 
+                title: 'Червоний Борщ', 
+                emoji: '🥣', 
+                desc: 'Класичний український борщ з насиченим смаком.', 
+                // Прямая ссылка на фото настоящего красного борща со сметаной
+                img: 'https://cdn.pixabay.com/photo/2021/04/18/16/09/borscht-6188902_960_720.jpg', 
+                ing: ['500г яловичини', '2 буряка', '3 картоплини', '300г капусти', '1 морква', 'Томатна паста, часник, сметана'], 
+                steps: ['Зварити м’ясний бульйон.', 'Засмажити буряк з морквою та томатом.', 'Додати картоплю, потім засмажку.', 'Наприкінці додати капусту та часник.', 'Дати настоятися.'] 
+            },
+            { 
+                id: 2, 
+                title: 'Вареники з картоплею', 
+                emoji: '🥟', 
+                desc: 'Традиційні вареники з ніжним картопляним пюре.', 
+                // Фото настоящих вареников в глиняной миске
+                img: 'https://cdn.pixabay.com/photo/2017/10/16/09/01/piero-2856488_960_720.jpg', 
+                ing: ['Тісто (борошно, вода/кефір, яйце)', '5-6 картоплин', '2 цибулини (для засмажки)', 'Вершкове масло'], 
+                steps: ['Відварити картоплю, зробити пюре.', 'Замісити тісто, дати відпочити.', 'Зліпити вареники.', 'Варити в окропі 3-5 хвилин.', 'Подавати зі смаженою цибулею.'] 
+            },
+            { 
+                id: 3, 
+                title: 'Деруни хрусткі', 
+                emoji: '🥔', 
+                desc: 'Картопляні оладки, які тануть у роті.', 
+                // Фото золотистых дерунов со сметаной
+                img: 'https://cdn.pixabay.com/photo/2015/09/16/20/27/potato-pancakes-943378_960_720.jpg', 
+                ing: ['6 картоплин', '1 цибулина', '1 яйце', '2 ст.л. борошна', 'Олія для смаження'], 
+                steps: ['Натерти картоплю та цибулю.', 'Додати яйце, борошно, сіль.', 'Добре перемішати.', 'Смажити на розігрітій олії до золотої скоринки.', 'Подавати гарячими.'] 
+            },
+            { 
+                id: 4, 
+                title: 'Сирники ніжні', 
+                emoji: '🥞', 
+                desc: 'Ідеальний сніданок з домашнього сиру.', 
+                // Фото пышных сирников, посыпанных сахарной пудрой
+                img: 'https://cdn.pixabay.com/photo/2021/11/17/17/47/cheesecakes-6804245_960_720.jpg', 
+                ing: ['400г сиру', '1 яйце', '3 ст.л. борошна', '2 ст.л. цукру', 'Ванілін'], 
+                steps: ['Перетерти сир, додати яйце та цукор.', 'Всипати борошно, замісити масу.', 'Сформувати сирники.', 'Смажити на середньому вогні з обох сторін.', 'Смакує зі сметаною або варенням.'] 
+            },
+            { 
+                id: 5, 
+                title: 'Голубці', 
+                emoji: '🥬', 
+                desc: 'Ситна страва з капусти та м’ясного фаршу.', 
+                // Фото настоящих тушеных голубцов в соусе
+                img: 'https://images.unsplash.com/photo-1621841961858-a96837130dfd?q=80&w=600', 
+                ing: ['1 капустина', '500г фаршу', '1 склянка рису', 'Томатна паста', 'Сметана'], 
+                steps: ['Підготувати листя капусти (проварити).', 'Змішати фарш з напіввідвареним рисом.', 'Загорнути начинку в листя.', 'Тушкувати в томатно-сметанному соусі на повільному вогні.'] 
+            },
+            { 
+                id: 6, 
+                title: 'Сало з часником', 
+                emoji: '🥓', 
+                desc: 'Український делікатес, найкраще до борщу.', 
+                // Фото нарезанного сала с чесноком на черном хлебе
+                img: 'https://cdn.pixabay.com/photo/2016/11/24/16/09/pork-1856513_960_720.jpg', 
+                ing: ['Свіже сало', 'Сіль крупна', 'Часник', 'Чорний перець'], 
+                steps: ['Натерти сало сіллю та спеціями.', 'Зробити надрізи, вставити шматочки часнику.', 'Загорнути в папір, тримати в холодильнику 3 дні.', 'Подавати тонко нарізаним.'] 
+            }
+        ];
+
+        const grid = document.getElementById('recipes-grid');
+        recipes.forEach(r => {
+            grid.innerHTML += `
+                <div class="recipe-card shadow-md cursor-pointer" onclick="openRecipe(${r.id})">
+                    <div class="h-36 img-placeholder rounded-t-2xl overflow-hidden text-5xl">
+                        ${r.emoji}
+                        <img src="${r.img}" class="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-300" onload="this.style.opacity='1'">
+                    </div>
+                    <div class="p-4 text-center">
+                        <h3 class="font-bold text-lg leading-tight">${r.title}</h3>
+                    </div>
+                </div>`;
+        });
+
+        function openRecipe(id) {
+            const r = recipes.find(x => x.id === id);
+            if(!r) return;
+
+            const detailImg = document.getElementById('detail-image');
+            detailImg.src = r.img;
+            detailImg.style.opacity = '0'; // Сбрасываем прозрачность для новой картинки
+
+            document.getElementById('detail-title').innerText = r.title;
+            document.getElementById('detail-desc').innerText = r.desc;
+            document.getElementById('detail-ingredients').innerHTML = r.ing.map(i => `<li>${i}</li>`).join('');
+            document.getElementById('detail-steps').innerHTML = r.steps.map(s => `<li>${s}</li>`).join('');
+            
+            document.getElementById('recipe-detail').classList.add('active');
+            
+            // Показуємо кнопку "Назад" у Телеграмі
+            tg.BackButton.show();
+            tg.BackButton.onClick(closeRecipe);
+        }
+
+        function closeRecipe() {
+            document.getElementById('recipe-detail').classList.remove('active');
+            tg.BackButton.hide();
+        }
+    </script>
+</body>
+</html>
